@@ -1,4 +1,4 @@
-module github.com/arthur/kobo-readwise-reader
+module github.com/arthur/inkwise
 
 go 1.25.0
 
