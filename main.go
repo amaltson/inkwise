@@ -7,7 +7,9 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 
+	"github.com/PuerkitoBio/goquery"
 	"github.com/bmaupin/go-epub"
 )
 
@@ -68,9 +70,36 @@ func main() {
 		e.SetAuthor(article.Author)
 	}
 
-	// Add the HTML content as a section in the EPUB
-	// We might need to wrap it in a basic HTML structure to be valid
-	htmlBody := fmt.Sprintf(`<h1>%s</h1>%s`, article.Title, article.HtmlContent)
+	// Parse HTML and process images
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(article.HtmlContent))
+	if err != nil {
+		log.Fatalf("Failed to parse HTML: %v", err)
+	}
+
+	doc.Find("img").Each(func(i int, s *goquery.Selection) {
+		src, exists := s.Attr("src")
+		if exists && src != "" {
+			// Skip data URIs or already internal paths if any
+			if strings.HasPrefix(src, "http") {
+				fmt.Printf("Downloading image: %s\n", src)
+				internalPath, err := e.AddImage(src, "")
+				if err != nil {
+					fmt.Printf("Warning: Failed to add image %s: %v\n", src, err)
+				} else {
+					s.SetAttr("src", internalPath)
+					s.RemoveAttr("srcset")
+					s.RemoveAttr("sizes")
+				}
+			}
+		}
+	})
+
+	modifiedHtml, err := doc.Html()
+	if err != nil {
+		log.Fatalf("Failed to generate modified HTML: %v", err)
+	}
+
+	htmlBody := fmt.Sprintf(`<h1>%s</h1>%s`, article.Title, modifiedHtml)
 	
 	_, err = e.AddSection(htmlBody, article.Title, "", "")
 	if err != nil {
